@@ -1,0 +1,136 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum ProjectType {
+  innovation
+  maintenance
+}
+
+enum ProjectStatus {
+  planning
+  active
+  completed
+}
+
+enum ModuleStatus {
+  pending
+  in_progress
+  completed
+}
+
+enum TaskStatus {
+  planned
+  assigned
+  in_progress
+  completed
+  incomplete
+}
+
+model Project {
+  id             String        @id @default(uuid())
+  name           String        @db.VarChar(100)
+  description    String?       @db.Text
+  type           ProjectType
+  estimatedWeeks Int?          @map("estimated_weeks")
+  teamSize       Int?          @map("team_size")
+  status         ProjectStatus @default(planning)
+  createdAt      DateTime      @default(now()) @map("created_at")
+  updatedAt      DateTime      @updatedAt @map("updated_at")
+  deletedAt      DateTime?     @map("deleted_at")
+
+  modules       Module[]
+  cycleRecords  CycleRecord[]
+  conversations AiConversation[]
+
+  @@index([status])
+  @@index([type])
+  @@index([createdAt])
+  @@map("projects")
+}
+
+model Module {
+  id          String       @id @default(uuid())
+  projectId   String       @map("project_id")
+  name        String       @db.VarChar(100)
+  description String?      @db.Text
+  order       Int          @default(0)
+  status      ModuleStatus @default(pending)
+  createdAt   DateTime     @default(now()) @map("created_at")
+  updatedAt   DateTime     @updatedAt @map("updated_at")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  tasks   Task[]
+
+  @@index([projectId])
+  @@index([status])
+  @@index([order])
+  @@map("modules")
+}
+
+model Task {
+  id             String     @id @default(uuid())
+  moduleId       String     @map("module_id")
+  title          String     @db.VarChar(200)
+  description    String?    @db.Text
+  estimatedHours Float?     @map("estimated_hours")
+  actualHours    Float?     @map("actual_hours")
+  weekNumber     Int?       @map("week_number")
+  dependencies   Json       @default("[]")
+  status         TaskStatus @default(planned)
+  assignedTo     String?    @map("assigned_to") @db.VarChar(255)
+  createdAt      DateTime   @default(now()) @map("created_at")
+  updatedAt      DateTime   @updatedAt @map("updated_at")
+
+  module        Module           @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  conversations AiConversation[]
+
+  @@index([moduleId])
+  @@index([status])
+  @@index([weekNumber])
+  @@index([assignedTo])
+  @@map("tasks")
+}
+
+model CycleRecord {
+  id                String   @id @default(uuid())
+  projectId         String   @map("project_id")
+  weekNumber        Int      @map("week_number")
+  plannedTasks      Json     @default("[]") @map("planned_tasks")
+  completedTasks    Json     @default("[]") @map("completed_tasks")
+  totalPlannedHours Float    @default(0) @map("total_planned_hours")
+  totalActualHours  Float    @default(0) @map("total_actual_hours")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, weekNumber])
+  @@index([projectId])
+  @@index([weekNumber])
+  @@map("cycle_records")
+}
+
+model AiConversation {
+  id          String   @id @default(uuid())
+  projectId   String?  @map("project_id")
+  taskId      String?  @map("task_id")
+  userMessage String   @map("user_message") @db.Text
+  aiResponse  String   @map("ai_response") @db.Text
+  modelUsed   String?  @map("model_used") @db.VarChar(100)
+  tokensUsed  Int?     @map("tokens_used")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  project Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  task    Task?    @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@index([taskId])
+  @@index([createdAt])
+  @@map("ai_conversations")
+}
